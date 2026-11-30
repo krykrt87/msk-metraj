@@ -1,4 +1,4 @@
-import type { Item } from '@shared/types';
+import type { Item, Room } from '@shared/types';
 
 export interface RoomItem {
   id: string;
@@ -29,4 +29,21 @@ export function roomItems(items: Item[], roomKey: string): RoomItem[] {
     }
   }
   return [...out.values()];
+}
+
+/** Mahal eşleme anahtarı: kod; kod birden çok mahalde ortaksa "kod ad". */
+export function roomKeys(rooms: Pick<Room, 'code' | 'name'>[]): string[] {
+  const dup = new Set(rooms.map((r) => r.code).filter((c, i, a) => a.indexOf(c) !== i));
+  return rooms.map((r) => (dup.has(r.code) ? `${r.code} ${r.name}` : r.code));
+}
+
+/** Kalem id → geçtiği mahaller "ad (kod)" (roomItems'in tersi, mahal sırasıyla). */
+export function itemRooms(items: Item[], rooms: Pick<Room, 'code' | 'name'>[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  const keys = roomKeys(rooms);
+  rooms.forEach((r, i) => {
+    if (keys.indexOf(keys[i]) !== i) return; // aynı kod+ad iki kez gelirse bir kez say
+    for (const id of new Set(roomItems(items, keys[i]).map((m) => m.id))) (out.get(id) ?? out.set(id, []).get(id)!).push(`${r.name} (${r.code})`);
+  });
+  return out;
 }

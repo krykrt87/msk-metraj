@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { formatTr } from '@shared/number';
 import { useItems, useRooms } from '../data/hooks';
-import { roomItems, type RoomItem } from './roomItems';
+import { roomItems, roomKeys, type RoomItem } from './roomItems';
 
 /** Salt okunur: kalem formülleri mahal alanına bağlı değil, burada düzeltme hiçbir miktarı değiştirmezdi. */
 export function MahalPage() {
@@ -12,7 +12,10 @@ export function MahalPage() {
   const [floor, setFloor] = useState('');
   const [open, setOpen] = useState<string | null>(null);
 
-  const dupCodes = useMemo(() => new Set(rooms.data.map((r) => r.code).filter((c, i, a) => a.indexOf(c) !== i)), [rooms.data]);
+  const keys = useMemo(() => {
+    const k = roomKeys(rooms.data);
+    return new Map(rooms.data.map((r, i) => [r.id, k[i]]));
+  }, [rooms.data]);
   const floors = useMemo(() => [...new Set(rooms.data.map((r) => r.floor))], [rooms.data]);
   const shown = useMemo(() => {
     const q = text.trim().toLocaleLowerCase('tr');
@@ -93,7 +96,7 @@ export function MahalPage() {
                   <td>{r.flooring ?? '—'}</td>
                   <td>{r.note ?? ''}</td>
                 </tr>
-                {isOpen && <RoomItemsRow list={roomItems(items.data, dupCodes.has(r.code) ? `${r.code} ${r.name}` : r.code)} />}
+                {isOpen && <RoomItemsRow list={roomItems(items.data, keys.get(r.id)!)} />}
               </Fragment>
             );
           })}

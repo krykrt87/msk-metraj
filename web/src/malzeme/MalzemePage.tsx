@@ -4,7 +4,8 @@ import { can } from '@shared/access';
 import { formatTr } from '@shared/number';
 import type { Item, UserProfile } from '@shared/types';
 import { api } from '../data/api';
-import { useDiscipline, useItems } from '../data/hooks';
+import { useDiscipline, useItems, useRooms } from '../data/hooks';
+import { itemRooms } from '../mahal/roomItems';
 import { filterItems, isUnmeasurable } from '../metraj/filter';
 import { Specs } from '../metraj/Specs';
 import { StatusIcon } from '../metraj/StatusIcon';
@@ -15,11 +16,16 @@ const NEXT_SORT: Record<string, Sort> = { null: 'desc', desc: 'asc', asc: null }
 
 /** Malzeme = özellik listesi tanımlı metraj kalemi (alan/uzunluk gibi yardımcı ölçüler hariç). */
 export const isMaterial = (i: Item) => !i.cancelled && (i.specs?.length ?? 0) > 0;
+// shortcut: teras kalemleri poz ile seçilir (B.3 teras çatı ve dizilim katmanları, B.8 teras parapetleri); yeni teras kalemi gelirse buraya eklenmeli
+const TERRACE = /^B\.(3|8)(\.|$)/;
+/** Malzeme adı; teras kalemlerinde adında "teras" geçmiyorsa sonuna "(Teras)" eklenir. */
+export const materialName = (i: Pick<Item, 'poz' | 'name'>) => (TERRACE.test(i.poz) && !/teras/i.test(i.name) ? `${i.name} (Teras)` : i.name);
 const missingOf = (i: Item) => (i.specs ?? []).filter((s) => !s.value).length;
 
 export function MalzemePage({ profile }: { profile: UserProfile }) {
   const items = useItems();
   const disc = useDiscipline();
+  const rooms = useRooms();
   const [text, setText] = useState('');
   const [group, setGroup] = useState('');
   const [show, setShow] = useState<Show>('hepsi');
@@ -29,6 +35,7 @@ export function MalzemePage({ profile }: { profile: UserProfile }) {
   const [xlsError, setXlsError] = useState<string | null>(null);
 
   const materials = useMemo(() => items.data.filter(isMaterial), [items.data]);
+  const roomsOf = useMemo(() => itemRooms(materials, rooms.data), [materials, rooms.data]);
   const shown = useMemo(() => {
     const list = filterItems(materials, { text, group: group || undefined }).filter((i) =>
       show === 'eksik' ? missingOf(i) > 0 : show === 'tam' ? missingOf(i) === 0 : show === 'kesin_degil' ? i.status !== 'kesinlesti' : true,
@@ -49,7 +56,7 @@ export function MalzemePage({ profile }: { profile: UserProfile }) {
     setXlsError(null);
     try {
       const { buildWorkbook, downloadWorkbook, stamp } = await import('../excel/workbook');
-      const wb = await buildWorkbook({ items: shown, rooms: [], findings: [] }, ['malzeme']);
+      const wb = await buildWorkbook({ items: shown, rooms: rooms.data, findings: [] }, ['malzeme']);
       await downloadWorkbook(wb, `MSK_Malzeme_${stamp()}.xlsx`);
     } catch (e) {
       setXlsError((e as Error).message || 'Excel üretilemedi.');
@@ -126,6 +133,7 @@ export function MalzemePage({ profile }: { profile: UserProfile }) {
                 Miktar {sort === 'desc' ? '▼' : sort === 'asc' ? '▲' : '↕'}
               </button>
             </th>
+            <th>Mahal</th>
             <th>Metraj</th>
             <th>Özellikler</th>
           </tr>
@@ -135,6 +143,7 @@ export function MalzemePage({ profile }: { profile: UserProfile }) {
             const missing = missingOf(i);
             const total = i.specs?.length ?? 0;
             const isOpen = open === i.id;
+            const where = roomsOf.get(i.id) ?? [];
             return (
               <Fragment key={i.id}>
                 <tr className={`mrow${isOpen ? ' open' : ''}`} onClick={() => setOpen(isOpen ? null : i.id)}>
@@ -145,11 +154,14 @@ export function MalzemePage({ profile }: { profile: UserProfile }) {
                       <span className="caret" aria-hidden="true">
                         {isOpen ? '▾' : '▸'}
                       </span>
-                      {i.name}
+                      {materialName(i)}
                     </button>
                   </td>
                   <td className="col-code">{i.code ?? '—'}</td>
                   <td className="num">{isUnmeasurable(i) ? <span className="qty-none-sm">ölçülemedi</span> : `${formatTr(i.value, i.unit)} ${i.unit}`}</td>
+                  <td className="col-rooms" title={where.join(', ')}>
+                    {where.length > 4 ? `${where.slice(0, 4).join(', ')} +${where.length - 4}` : where.join(', ') || '—'}
+                  </td>
                   <td>
                     <StatusIcon item={i} />
                   </td>
@@ -167,7 +179,7 @@ export function MalzemePage({ profile }: { profile: UserProfile }) {
                 </tr>
                 {isOpen && (
                   <tr className="mrow-detail">
-                    <td colSpan={6}>
+                    <td colSpan={7}>
                       <Specs key={i.id} item={i} editable={can(profile, 'edit') && i.status !== 'kesinlesti'} submit={api.updateItemInfo} />
                       <Link className="mrow-link" to={`/?kalem=${encodeURIComponent(i.id)}`}>
                         Metrajda aç →

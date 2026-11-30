@@ -501,7 +501,7 @@ export function ceilingItems(
   }));
   const nMods = new Set(w03.map((h) => h.f.inst ?? -h.idx)).size;
   w03Lines.push({ label: 'Toplam modül sayısı', value: nMods, unit: 'adet', note: '190_TAVAN MODÜL eklemeleri (her biri 2 üçgen panel)' });
-  mk(11, 'C-W03', 'Ahşap tavan modülü 1,88×1,88 (salonlar)', 'm²', sum(w03),
+  mk(11, 'C-W03', 'Ahşap tavan modülü akustik 1,88×1,88 (ana salonlar)', 'm²', sum(w03),
     `C-W03, üst tavan planında üç büyük salonun (GF-03/04/05) tavanını oluşturan "190_TAVAN MODÜL" blok eklemeleridir. Her modül 1,88×1,88 m'dir ve iki AR-RROOF taramalı panelden (katman CA2O_12_elev1) oluşur; dış çizgileri A_Mat_Tmbr katmanındadır. Lejanttaki C-W03 satırı aynı yapıdaki "salon tavan panel" bloğudur. Alan panel taramalarının toplamıdır; modüller salon sınırına göre gruplandı. Aynı konumda tekrar eden modül yoktur. Not: modül bloğunun ekleme noktası geometriden yaklaşık 6 km uzaktadır; eşleme geometriye göre yapıldı. ${COMMON} ${EXCL}`,
     srcOf(w03.slice(0, 1)), 'Yüksek', w03Lines);
 
