@@ -98,18 +98,11 @@ const m3f = (mm: number) => (mm / 1000).toFixed(2).replace('.', ',');
 /** Görünüş başına: 3B yüzey satırları (CEP), görünüşte olup modelde yeri bulunamayan parçalar, iki yüzeye yerleşen alan (m², izdüşüm). */
 type StoneView = { rows: CalcRow[]; missing: CalcRow[]; overlap: number };
 
-function elevationToModel(A: Record<string, Record<string, Mat>>, mat: string, poz: string, layerLabel: string): Record<string, StoneView> {
-  const flat = flatten(readDxf('work/dxf/4199-A-DD-01-02-100.dxf'));
-  const plate = model3d.find((e) => e.items.includes('A.3'))[0]?.loops?.[0];
+/** Görünüşler: bakış yönü (cephenin dış normali), plan ↔ görünüş yatay eşlemesi (mm) ve malzemenin görünüş dikdörtgenleri [en, boy, x, z] (m). */
+function elevViews(A: Record<string, Record<string, Mat>>, mat: string) {
   const hallPts = model3d.find((e) => e.items.includes('B.9')).flatMap((e) => e.path ?? e.faces?.flat() ?? []);
-  if (!plate || !hallPts.length) return {};
+  if (!hallPts.length) return null;
   const hb = { minX: Math.min(...hallPts.map((p) => p.x)), maxX: Math.max(...hallPts.map((p) => p.x)), minY: Math.min(...hallPts.map((p) => p.y)), maxY: Math.max(...hallPts.map((p) => p.y)) };
-  const Z0 = -0.4;
-  const inPoly = (p: P, poly: P[]) => {
-    let c = false;
-    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) if (poly[i].y > p.y !== poly[j].y > p.y && p.x < ((poly[j].x - poly[i].x) * (p.y - poly[i].y)) / (poly[j].y - poly[i].y) + poly[i].x) c = !c;
-    return c;
-  };
   // görünüş: bakış yönü (cephenin dış normali) ve plan ↔ görünüş yatay eşlemesi (mm)
   const views = ELEVS.map((e) => {
     const shell = A[e.key]?.['FM-01 hall shell']?.rects ?? [];
@@ -137,6 +130,21 @@ function elevationToModel(A: Record<string, Record<string, Mat>>, mat: string, p
     const planW = e.key === 'SE' || e.key === 'NW' ? hb.maxX - hb.minX : hb.maxY - hb.minY;
     return { e, dir, toU, fromU, scaleOk: Math.abs(u1 - u0 - planW) < 600, rects: A[e.key]?.[mat]?.rects ?? [] };
   });
+  return views;
+}
+
+function elevationToModel(A: Record<string, Record<string, Mat>>, mat: string, poz: string, layerLabel: string): Record<string, StoneView> {
+  const flat = flatten(readDxf('work/dxf/4199-A-DD-01-02-100.dxf'));
+  const plate = model3d.find((e) => e.items.includes('A.3'))[0]?.loops?.[0];
+  if (!plate) return {};
+  const views = elevViews(A, mat);
+  if (!views) return {};
+  const Z0 = -0.4;
+  const inPoly = (p: P, poly: P[]) => {
+    let c = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) if (poly[i].y > p.y !== poly[j].y > p.y && p.x < ((poly[j].x - poly[i].x) * (p.y - poly[i].y)) / (poly[j].y - poly[i].y) + poly[i].x) c = !c;
+    return c;
+  };
   const out: Record<string, StoneView> = {};
   const viewOf = (k: string) => (out[k] ??= { rows: [], missing: [], overlap: 0 });
   // "görünüş:dikdörtgen" → yerleşen yatay aralıklar; row yoksa yüz bu görünüşte ikincil (alanı başka görünüşten sayıldı)
@@ -242,6 +250,82 @@ function elevationToModel(A: Record<string, Record<string, Mat>>, mat: string, p
     });
   for (const r of clash) r.name += ' ⚠ görünüşte başka yüzeyle çakışıyor';
   return out;
+}
+
+/**
+ * Görünüşteki kabuk arka yüzü taramalarını salon kabuğu ve parapet yüzlerine yerleştirir (yalnız 3B; miktar görünüşten): tarama merkezinden
+ * bakış yönünde ilk çarpılan düşey yüz, en öndeki (FM-01) kabuk düzlemi hariç. Arka yüz iki türlü görünür: çatı dereye indiği için arka
+ * duvarların çatı üstünde kalan iç yüzü, ya da öndeki salonun üstünden görünen arkadaki yüksek salonun dış yüzü.
+ * Kalem salonun bütün kabuğundan çıkarılır, yalnız bu parçalarda görünür.
+ * Döner: yerleşen ve yeri bulunamayan görünüş alanı (m²).
+ */
+function shellToModel(A: Record<string, Record<string, Mat>>, mats: string[], poz: string, lineOf: (e: (typeof ELEVS)[number], mat: string) => string) {
+  const Z0 = -0.4; // elevationToModel ile aynı görünüş → model kot farkı
+  const hallOf = (label: string) => label.replace(/ (kabuğu|parapeti) .*$/, '');
+  const shells = model3d.find((e) => e.kind === 'mesh' && e.items.includes(poz));
+  const parapets = model3d.find((e) => e.kind === 'mesh' && e.items.includes('B.9'));
+  const walls = shells.flatMap((sh) => {
+    sh.items = sh.items.filter((p) => p !== poz);
+    const all = sh.faces!.flat();
+    const c = { x: (Math.min(...all.map((p) => p.x)) + Math.max(...all.map((p) => p.x))) / 2, y: (Math.min(...all.map((p) => p.y)) + Math.max(...all.map((p) => p.y))) / 2 };
+    const own = [sh, ...parapets.filter((p) => hallOf(p.label) === hallOf(sh.label))];
+    return own.flatMap((el) =>
+      el.faces!.map((f) => {
+        const a = f[0];
+        const b = f.reduce((q, p) => (Math.hypot(p.x - a.x, p.y - a.y) > Math.hypot(q.x - a.x, q.y - a.y) ? p : q));
+        const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        let n = { x: -(b.y - a.y) / L, y: (b.x - a.x) / L };
+        if (((a.x + b.x) / 2 - c.x) * n.x + ((a.y + b.y) / 2 - c.y) * n.y < 0) n = { x: -n.x, y: -n.y }; // salon dışına
+        const zAt = (q: P) => f.filter((p) => Math.hypot(p.x - q.x, p.y - q.y) < 1).map((p) => p.z);
+        return { sh, a, b, n, bot: [Math.min(...zAt(a)), Math.min(...zAt(b))], top: [Math.max(...zAt(a)), Math.max(...zAt(b))] };
+      }),
+    );
+  });
+  let placed = 0;
+  let missed = 0;
+  for (const m of mats) {
+    for (const v of elevViews(A, m) ?? []) {
+      if (!v.scaleOk) continue;
+      const lat = (p: P) => p.x * Math.abs(v.dir.y) + p.y * Math.abs(v.dir.x); // bakışa dik plan ekseni
+      const depth = (p: P) => p.x * v.dir.x + p.y * v.dir.y; // bakana doğru artar
+      const facing = (s: (typeof walls)[number]) => s.n.x * v.dir.x + s.n.y * v.dir.y;
+      const front = Math.max(...walls.filter((s) => facing(s) > 0.9).map((s) => depth(s.a))); // FM-01: en öndeki kabuk düzlemi
+      const groups = new Map<Raw3, (P & { z: number })[][]>();
+      for (const [w, hh, x, z] of v.rects) {
+        const [z0, z1] = [z + Z0, z + hh + Z0];
+        const zc = (z0 + z1) / 2;
+        const lo = lat(v.fromU((x + w / 2) * 1000));
+        let best: (typeof walls)[number] | null = null;
+        for (const s of walls) {
+          if (Math.abs(facing(s)) < 0.9 || (facing(s) > 0 && depth(s.a) > front - 1000)) continue; // dik yüz görünüşte çizgi; ön düzlem FM-01
+          const [la, lb] = [lat(s.a), lat(s.b)];
+          const t = (lo - la) / (lb - la);
+          if (t < -300 / Math.abs(lb - la) || t > 1 + 300 / Math.abs(lb - la)) continue; // görünüşte kaplama plandan ~0,3 m taşar
+          const k = Math.min(1, Math.max(0, t));
+          const [zb, zt] = [s.bot[0] + (s.bot[1] - s.bot[0]) * k, s.top[0] + (s.top[1] - s.top[0]) * k];
+          if (zc < zb - 0.05 || zc > zt + 0.05) continue;
+          if (!best || depth(s.a) > depth(best.a)) best = s;
+        }
+        if (!best) {
+          missed += w * hh;
+          continue;
+        }
+        const d = depth(best.a) + 20; // kabuk yüzünün 20 mm önü (yüzle çakışmasın)
+        const at = (u: number) => {
+          const p = v.fromU(u * 1000);
+          return { x: p.x + v.dir.x * d, y: p.y + v.dir.y * d };
+        };
+        const [p0, p1] = [at(x), at(x + w)];
+        groups.set(best.sh, [...(groups.get(best.sh) ?? []), [{ ...p0, z: z0 }, { ...p1, z: z0 }, { ...p1, z: z1 }, { ...p0, z: z1 }]]);
+        placed += w * hh;
+      }
+      for (const [sh, faces] of groups) {
+        const zs = faces.flat().map((p) => p.z);
+        model3d.add({ layer: 'cephe', kind: 'mesh', items: [poz], lines: { [poz]: lineOf(v.e, m) }, label: `${sh.label.replace(/ \(.*$/, '')} – ${matTr(m)} (${v.e.name} görünüşü)`, faces, z0: Math.min(...zs), z1: Math.max(...zs) });
+      }
+    }
+  }
+  return { placed: r2(placed), missed: r2(missed) };
 }
 
 /**
@@ -499,6 +583,8 @@ export function facadeItems(): { items: TakeoffItem[]; findings: { topic: string
   };
   fromElev('C.2', 'FM-01', 'Alüminyum panel – salon kabukları (uzay çatı cephesi)', ['FM-01 hall shell'], 'Yüksek');
   fromElev('C.3', 'FM-04', 'Alüminyum panel – kabuk arka yüzleri (görünen kısım)', ['FM-04 rear shell (visible part)', 'shell misc (unlabelled)'], 'Orta', ['Etiketsiz kabuk parçaları dahil.']);
+  const c3 = shellToModel(A, ['FM-04 rear shell (visible part)', 'shell misc (unlabelled)'], 'C.3', (e, m) => `${e.name} görünüşü (${e.dwg}) – ${matTr(m)}`);
+  console.log(`3B C.3 kabuk arka yüzleri: yerleşen ${c3.placed} m², yeri bulunamayan ${c3.missed} m²`);
   items.push({
     poz: 'C.4', group: 'C', name: 'Salon kabuk duvarları – toplam yüzey (görünen)', unit: 'm²', value: null, formula: 'C.2 + C.3',
     method: 'Kabuk duvar sistemi (alüminyum levha / alt karkas + yalıtım / çimento esaslı levhalar / çelik karkas) için görünüşlerde görünen kabuk yüzeylerinin toplamı.',
