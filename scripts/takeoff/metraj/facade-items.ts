@@ -12,7 +12,7 @@ import { decomposeRegion, mergeRows, type CalcRow } from '../lib/decompose';
 import { pointInPolygon, type P } from '../lib/geom';
 import type { Line, TakeoffItem } from './model';
 import { formatTr } from '../../../shared/number';
-import { model3d } from './model3d';
+import { model3d, type Raw3 } from './model3d';
 import { roomsAlong, roomsNear, sideOf } from './rooms-index';
 
 const ELEVS = [
@@ -193,7 +193,7 @@ function elevationToModel(A: Record<string, Record<string, Mat>>, mat: string, p
       const boy = Math.round(hh * 1000) / 1000;
       const room = roomsNear({ x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2 }, 3000)[0]?.label;
       const row: CalcRow = { kind: 'dikdörtgen', label: 'taş yüzeyi', name: `${room ? room + ' dış yüzü' : 'dış yüz'}, ${kot(z + Z0)} → ${kot(z + hh + Z0)}`, adet: 1, en, boy, sign: 1, value: en * boy };
-      model3d.add({ layer: 'cephe', kind: 'ribbon', items: [poz], lines: { [poz]: `${v.e.name} görünüşü (${v.e.dwg})` }, row, label: `${layerLabel} – ${v.e.name} cephesi (${(z + Z0).toFixed(2)} → ${(z + hh + Z0).toFixed(2)})`, path: [p0, p1], z0: z + Z0, z1: z + hh + Z0 });
+      addStone({ items: [poz], lines: { [poz]: `${v.e.name} görünüşü (${v.e.dwg})` }, row, label: `${layerLabel} – ${v.e.name} cephesi (${(z + Z0).toFixed(2)} → ${(z + hh + Z0).toFixed(2)})` }, p0, p1, { x: nx, y: ny }, z + Z0, z + hh + Z0, `${room ?? v.e.name} (${v.e.name} cephesi)`);
       viewOf(v.e.key).rows.push(row);
       addPiece(`${v.e.key}:${k}`, { lo, hi, row });
     });
@@ -245,6 +245,36 @@ function elevationToModel(A: Record<string, Record<string, Mat>>, mat: string, p
 }
 
 /**
+ * Traverten dizilimi, taşın dış yüzünden içeri (mm): sistem detayı 00-09-100 kesit B. Taş proje ekibi kararıyla 20 mm (2026-11-28;
+ * detayda 30 mm); taş arkası ile duvar arası kesitteki gibi 170 mm kalır. Kesitte: dikme 50 mm derin ve boydan boya, konsollar
+ * dikmeden duvara 75 mm yüksek, düşeyde 600 mm arayla (ilki taş altından 140 mm), yalıtım 80 mm, duvar yüzü taş dışından 190 mm içeride.
+ * shortcut: dikme genişliği (50 mm) ve yatay aralığı (600 mm) detayda yok, varsayıldı; sistem detayı gelince buradan düzeltilir.
+ */
+const TV = { stone: 20, prof0: 57, prof1: 107, ins0: 110, wall: 190, profW: 50, step: 600, brFirst: 0.14, brStep: 0.6, brH: 0.075 };
+/**
+ * Taş yüzeyini (20 mm prizma) ve arkasındaki alt sistemi 3B'ye koyar: dikmeler (C.10.1), konsollar (C.10.2), ısı yalıtımı (C.10.3).
+ * a→b taşın dış yüzü, n bina dışına birim normal (mm, çizim koordinatı).
+ */
+export function addStone(stone: Pick<Raw3, 'items' | 'lines' | 'row' | 'label'>, a: P, b: P, n: P, z0: number, z1: number, where: string) {
+  const L = Math.hypot(b.x - a.x, b.y - a.y);
+  const t = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
+  const at = (u: number, d: number): P => ({ x: a.x + t.x * u - n.x * d, y: a.y + t.y * u - n.y * d }); // u yüzey boyunca, d içeri
+  const quad = (u0: number, u1: number, d0: number, d1: number) => [at(u0, d0), at(u1, d0), at(u1, d1), at(u0, d1)];
+  model3d.add({ ...stone, layer: 'cephe', kind: 'prism', loops: [quad(0, L, 0, TV.stone)], z0, z1 });
+  model3d.add({ layer: 'alt-sistem', kind: 'prism', items: ['C.10.3'], label: `Isı yalıtımı 80 mm (traverten arkası) – ${where}`, loops: [quad(0, L, TV.ins0, TV.wall)], z0, z1 });
+  // dikmeler uçlardan 50 mm içeride, aralık en çok 600 mm
+  const k = L <= 2 * TV.profW ? 1 : Math.ceil((L - 2 * TV.profW) / TV.step) + 1;
+  const us = k === 1 ? [L / 2] : Array.from({ length: k }, (_, i) => TV.profW + (i * (L - 2 * TV.profW)) / (k - 1));
+  const hw = Math.min(TV.profW, L) / 2;
+  model3d.add({ layer: 'alt-sistem', kind: 'prism', items: ['C.10.1'], label: `Alüminyum dikme profili (${k} adet) – ${where}`, loops: us.map((u) => quad(u - hw, u + hw, TV.prof0, TV.prof1)), z0, z1 });
+  const zs: number[] = [];
+  for (let z = z0 + TV.brFirst; z + TV.brH <= z1 + 1e-9; z += TV.brStep) zs.push(z);
+  if (!zs.length) zs.push((z0 + z1 - TV.brH) / 2);
+  const box = (q: P[], lo: number, hi: number) => [q.map((p) => ({ ...p, z: lo })), q.map((p) => ({ ...p, z: hi })), ...q.map((p, i) => [p, q[(i + 1) % 4]].flatMap((r) => [{ ...r, z: lo }, { ...r, z: hi }])).map(([p0, p1, q0, q1]) => [p0, q0, q1, p1])];
+  model3d.add({ layer: 'alt-sistem', kind: 'mesh', items: ['C.10.2'], label: `Konsol (${us.length * zs.length} adet) – ${where}`, faces: us.flatMap((u) => zs.flatMap((z) => box(quad(u - hw, u + hw, TV.prof0, TV.wall), z, z + TV.brH))), z0: zs[0], z1: zs[zs.length - 1] + TV.brH });
+}
+
+/**
  * Görünüşte cam cephenin arkasında kalan, taş kaplı dış duvarlar (proje ekibinin bildirimi, 2026-11-22): küçük salonların
  * güneye bakan dış duvarları. Duvar, plandaki A_Patt_Wall parçası (ağırlık merkezi, mm) ile seçilir; taş, parçanın bina dışına
  * bakan uzun yüzüne ±0,00'dan saçak altına (+5,90) ya da duvar üstüne (+7,10) kadar konur.
@@ -278,7 +308,13 @@ function hiddenStoneWalls(poz: string, lineLabel: string): Line | null {
     const en = Math.round(Math.hypot(face.b.x - face.a.x, face.b.y - face.a.y)) / 1000;
     const room = roomsNear(centroid(l), 3000)[0]?.label ?? 'mahal bulunamadı';
     const row: CalcRow = { kind: 'dikdörtgen', label: `${room} dış duvarı (${w.where})`, name: `${room} dış duvarı, ±0,00 → ${kot(w.z1)} (${w.where})`, adet: 1, en, boy: w.z1, sign: 1, value: en * w.z1 };
-    model3d.add({ layer: 'cephe', kind: 'ribbon', items: [poz], lines: { [poz]: lineLabel }, row, label: `Traverten (FP-01) – ${room} dış duvarı (±0,00 → +${w.z1.toFixed(2).replace('.', ',')})`, path: [face.a, face.b], z0: 0, z1: w.z1 });
+    // taş dış yüzü duvar yüzünden dizilim kalınlığı kadar dışarıda
+    const fl = Math.hypot(face.b.x - face.a.x, face.b.y - face.a.y);
+    const c = centroid(l);
+    let n = { x: -(face.b.y - face.a.y) / fl, y: (face.b.x - face.a.x) / fl };
+    if ((face.a.x - c.x) * n.x + (face.a.y - c.y) * n.y < 0) n = { x: -n.x, y: -n.y };
+    const out = (p: P) => ({ x: p.x + n.x * TV.wall, y: p.y + n.y * TV.wall });
+    addStone({ items: [poz], lines: { [poz]: lineLabel }, row, label: `Traverten (FP-01) – ${room} dış duvarı (±0,00 → +${w.z1.toFixed(2).replace('.', ',')})` }, out(face.a), out(face.b), n, 0, w.z1, `${room} dış duvarı`);
     calc.push(row);
   }
   return { label: lineLabel, value: r2(calc.reduce((s, r) => s + r.value, 0)), unit: 'm²', note: 'görünüşte cam cephenin arkasında kaldığı için görünüş ölçümünde yok; plandaki duvar dış yüzü uzunluğu × yükseklik (proje ekibi bildirimi)', calc };
@@ -461,7 +497,7 @@ export function facadeItems(): { items: TakeoffItem[]; findings: { topic: string
     const lines = mats.flatMap((m) => elevLines(m).map((l) => ({ ...l, label: mats.length > 1 ? `${l.label} – ${matTr(m)}` : l.label })));
     items.push({ poz, group: 'C', code, name, unit: 'm²', value: sum(lines), method: UNION, sources: elevSources, confidence: conf, lines, notes });
   };
-  fromElev('C.2', 'FM-01', 'Alüminyum panel – salon kabukları (görünen)', ['FM-01 hall shell'], 'Yüksek');
+  fromElev('C.2', 'FM-01', 'Alüminyum panel – salon kabukları (uzay çatı cephesi)', ['FM-01 hall shell'], 'Yüksek');
   fromElev('C.3', 'FM-04', 'Alüminyum panel – kabuk arka yüzleri (görünen kısım)', ['FM-04 rear shell (visible part)', 'shell misc (unlabelled)'], 'Orta', ['Etiketsiz kabuk parçaları dahil.']);
   items.push({
     poz: 'C.4', group: 'C', name: 'Salon kabuk duvarları – toplam yüzey (görünen)', unit: 'm²', value: null, formula: 'C.2 + C.3',
@@ -490,15 +526,15 @@ export function facadeItems(): { items: TakeoffItem[]; findings: { topic: string
   const overlapA = r2(Object.values(stone).reduce((s, v) => s + v.overlap, 0));
   console.log(`3B traverten: ${Object.values(stone).reduce((s, v) => s + v.rows.length, 0)} yüzey, yeri bulunamayan ${missingA} m², çakışan ${overlapA} m²`);
   items.push({
-    poz: 'C.10', group: 'C', code: 'FP-01', name: 'Traverten cephe kaplaması (30 mm)', unit: 'm²', value: sum(c10Lines),
+    poz: 'C.10', group: 'C', code: 'FP-01', name: 'Traverten cephe kaplaması (20 mm)', unit: 'm²', value: sum(c10Lines),
     method: 'Görünüşlerdeki FS-01 taş taramaları, zemin kat planındaki cephe kaplama şeritlerinin (CEPHE KAPLAMA) o görünüşe bakan dış yüzlerine yatay konumlarına göre yerleştirildi; her yüzey 3B modelde bir CEP elemanı ve cetvelde bir satırdır (plandaki gerçek uzunluk × görünüşteki yükseklik). Görünüş taraması her yüzeyde tam bir kez kullanılmalı: görünüşte olup yüzeyi bulunamayan taş ayrı satırda izdüşüm alanıyla toplama katıldı, iki yüzeye yerleşen görünüş alanı satırda işaretlendi. Görünüşte cam arkasında kalan duvarlar proje ekibi bildirimiyle eklendi.',
-    sources: [{ drawing: '4199-A-DD-01-02-100', where: 'katman CEPHE KAPLAMA (SOLID taramalar) · dış yüzler' }, { drawing: '4199-A-DD-00-09-100', where: 'FP-01 TRAVERTEN etiketleri · katman A_Mat_Stne (kesit B ve detay planı, kalınlık 30 mm)' }, ...elevSources],
+    sources: [{ drawing: '4199-A-DD-01-02-100', where: 'katman CEPHE KAPLAMA (SOLID taramalar) · dış yüzler' }, { drawing: '4199-A-DD-00-09-100', where: 'FP-01 TRAVERTEN etiketleri · katman A_Mat_Stne (kesit B ve detay planı; çizimde 30 mm)' }, ...elevSources],
     confidence: 'Orta',
     lines: c10Lines,
     notes: [
       ...(missingA > 0 ? [`Görünüşte olup modelde yeri bulunamayan ${formatTr(missingA)} m² taş var (ilgili satırlar). Yeri belirlenince model ve hesap birlikte düzelir.`] : []),
       ...(overlapA > 0 ? [`${formatTr(overlapA)} m² görünüş alanı iki ayrı yüzeye yerleşti (⚠ işaretli satırlar); biri yanlışsa bildirin.`] : []),
-      'Kod ve kalınlık sistem detayından (4199-A-DD-00-09-100): FP-01 TRAVERTEN; kaplama kalınlığı 30 mm (kesit B ve detay planındaki A_Mat_Stne taş katmanından ölçüldü, yazıyla verilmemiş). Görünüşlerde aynı taş FS-01 etiketli.',
+      'Kod sistem detayından (4199-A-DD-00-09-100): FP-01 TRAVERTEN. Kaplama kalınlığı proje ekibi kararıyla 20 mm (2026-11-28); detayda taş katmanı 30 mm çizilmiş, yazıyla verilmemiş. Görünüşlerde aynı taş FS-01 etiketli.', 'Taşın arkasındaki alt sistem (dikme C.10.1, konsol C.10.2, ısı yalıtımı C.10.3) 3B modelde Cephe alt sistemi katmanında; Cephe katmanı kapatılınca görünür.',
     ],
   });
   fromElev('C.11', 'FP-01', 'Dış cephe sıva + boya (koyu)', ['FP-01 dark plaster (2f3031)'], 'Orta', ['Kuzeydoğu görünüşündeki koyu paneller etiketsiz; aynı renk olduğu için FP-01 sayıldı.']);

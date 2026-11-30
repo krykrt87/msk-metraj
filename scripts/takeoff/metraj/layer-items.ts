@@ -69,6 +69,22 @@ export function layerItems(): { items: TakeoffItem[]; findings: F[] } {
   items.push(layer('C.4.4', 'C', 'Kabuk duvar – çelik karkas 94 mm + 50 mm yalıtım', 'm²', 'C.4', sM, sSrc, sStack, ['Profil ebatları belirtilmemiş.', ...sNote], 'Düşük'));
   items.push(layer('C.4.5', 'C', 'Kabuk duvar – çimento esaslı levha 2×12,5 mm', 'm²', 'C.4 * 2', `${sM} İki kat olduğu için alan × 2.`, sSrc, sStack, sNote));
 
+  // --- Traverten duvar dizilimi (00-09-100 kesit B) → C.10. Taş 20 mm: proje ekibi kararı (2026-11-28), detayda 30 mm çizilmiş.
+  const tvStack = [
+    st('TRAVERTEN (FP-01)', 20, 'detayda 30 mm çizilmiş; proje ekibi kararıyla 20 mm'),
+    st('HAVA BOŞLUĞU / TAŞ TUTUCU', 37),
+    st('ALÜMİNYUM DİKME PROFİLİ', 50, 'kesitte 50 mm derinlik, boydan boya'),
+    st('BOŞLUK', 3),
+    st('ISI YALITIMI', 80, 'planda 100 mm'),
+    st('TUĞLA DUVAR', 200),
+  ];
+  const tvSrc = [{ drawing: D100, where: 'DETAY KESİTİ B · A_Mat_Stne taş, A_Elev_3 dikme ve konsollar, A_Mat_Insl yalıtım, A_Wall_Brck duvar' }];
+  const tvM = 'Traverten cephe dizilimi sistem detayından (kesit B). Taşın arkasında boydan boya alüminyum dikme profili (50 mm derin); dikmeyi duvara bağlayan konsollar 75 mm yüksek, düşeyde 600 mm arayla; dikme ile duvar arasında 80 mm ısı yalıtımı. Miktarlar traverten alanına (C.10) bağlıdır; 3B modelde her taş yüzeyinin arkasında aynı dizilim çizildi (Cephe alt sistemi katmanı).';
+  const tvNote = ['Dikme genişliği ve yatay dikme aralığı detayda yok: 50 mm ve 600 mm varsayıldı. Taş sistemi (agraf / ray) üretici detayıyla kesinleşmeli.'];
+  items.push(layer('C.10.1', 'C', 'Traverten alt sistemi – alüminyum dikme profili', 'm', 'C.10 * 1,667', `${tvM} Dikme aralığı 0,60 m → 1 / 0,60 = 1,667 m dikme / m² taş.`, tvSrc, tvStack, tvNote, 'Düşük'));
+  items.push(layer('C.10.2', 'C', 'Traverten alt sistemi – konsol (dikmeden duvara ankrajlı)', 'adet', 'C.10 * 2,778', `${tvM} Konsol ızgarası 0,60 × 0,60 m → 1 / 0,36 = 2,778 adet / m² taş.`, tvSrc, tvStack, tvNote, 'Düşük'));
+  items.push(layer('C.10.3', 'C', 'Traverten arkası ısı yalıtımı (80 mm)', 'm²', 'C.10', `${tvM} Yalıtım alanı taş alanına eşittir.`, tvSrc, tvStack, ['Yalıtım kalınlığı kesitte 80 mm, planda 100 mm (bulgu).']));
+
   // --- Harpuşta / alın kaplaması (00-09-100)
   items.push(layer('C.15', 'C', 'Saçak harpuşta alüminyum levha (FP-03, açınım 0,704 m)', 'm²', 'B.7 * 0,704',
     'Sistem detayında saçak üstü harpuşta alüminyum levhasının açınım genişliği ölçüldü (0,704 m); saçak serbest kenar uzunluğu (B.7) ile çarpıldı.',

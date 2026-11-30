@@ -19,9 +19,11 @@ const COLORS: Record<Layer3, number> = {
   cephe: 0xc4cbd3,
   donatı: 0x6941c6,
   kaba: 0xa39382,
+  'alt-sistem': 0x9aa2aa,
 };
-/** Saçak alnı alüminyum bantları: bantlar ayrı okunsun diye bant başına ton (görünüşteki gerçek renk değil). */
-const EAVE_BANDS: Record<string, number> = { 'C.5': 0xc3c8cd, 'C.6': 0x9aa2aa, 'C.7': 0xc3c8cd, 'C.8': 0x6f777e, 'C.17': 0x5c646b, 'D.13': 0xb4bbc2, frame: 0x4a5157 };
+/** Saçak alnı alüminyum bantları: bantlar ayrı okunsun diye bant başına ton (görünüşteki gerçek renk değil).
+ *  Traverten alt sistemi de burada: dikme, konsol, ısı yalıtımı (sarı). */
+const EAVE_BANDS: Record<string, number> = { 'C.5': 0xc3c8cd, 'C.6': 0x9aa2aa, 'C.7': 0xc3c8cd, 'C.8': 0x6f777e, 'C.17': 0x5c646b, 'D.13': 0xb4bbc2, frame: 0x4a5157, 'C.10.1': 0xaab2ba, 'C.10.2': 0x4a5157, 'C.10.3': 0xe2c35a };
 const HIGHLIGHT = 0xe8590c;
 const PICKED = 0x1d4e89;
 const fmt = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
