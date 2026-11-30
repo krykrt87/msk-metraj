@@ -61,7 +61,8 @@ export function MetrajPage({ profile }: { profile: UserProfile }) {
       /* depolama kapalı: tercih yalnız bu oturumda */
     }
   };
-  const cols = `${listOpen ? 'minmax(340px, 26%)' : '34px'} minmax(200px, 1fr) ${shownW === null ? 'minmax(360px, 28%)' : `${shownW}px`}`;
+  const cols = `${listOpen ? 'minmax(340px, 26%)' : '34px'} minmax(200px, 1fr)`;
+  const detailCol = shownW === null ? 'minmax(360px, 28%)' : `${shownW}px`;
   const items = useItems();
   const rooms = useRooms();
   const facade = useFacade();
@@ -157,7 +158,7 @@ export function MetrajPage({ profile }: { profile: UserProfile }) {
     );
   }
   return (
-    <div className="metraj" style={{ gridTemplateColumns: cols }}>
+    <div className="metraj" style={{ gridTemplateColumns: selected ? `${cols} ${detailCol}` : cols }}>
       <aside className={`pane list-pane${listOpen ? '' : ' closed'}`} id="kalem-listesi">
         <button type="button" className="list-toggle" aria-expanded={listOpen} aria-controls="kalem-listesi" title={listOpen ? 'Kalem listesini gizle' : 'Kalem listesini göster'} onClick={toggleList}>
           <span aria-hidden="true">{listOpen ? '‹' : '›'}</span>
@@ -193,23 +194,21 @@ export function MetrajPage({ profile }: { profile: UserProfile }) {
           </div>
         )}
       </section>
-      <aside className="pane detail-pane">
-        <ResizeHandle
-          width={shownW ?? Math.max(MIN, Math.round(window.innerWidth * 0.28))}
-          min={MIN}
-          max={maxW}
-          onChange={changeW}
-          onReset={() => changeW(null)}
-          label="Bilgi kartı genişliği"
-        />
-        <div className="detail-scroll">
-          {selected ? (
+      {selected && (
+        <aside className="pane detail-pane">
+          <ResizeHandle
+            width={shownW ?? Math.max(MIN, Math.round(window.innerWidth * 0.28))}
+            min={MIN}
+            max={maxW}
+            onChange={changeW}
+            onReset={() => changeW(null)}
+            label="Bilgi kartı genişliği"
+          />
+          <div className="detail-scroll">
             <ItemDetail item={selected} profile={profile} values={values} rooms={rooms.data} facade={facade.data} focusLine={focus?.poz === selected.poz ? focus.line : null} focusRef={focus?.poz === selected.poz ? focus.ref : undefined} linkedLines={linked} onLineClick={clickLine} onRowClick={clickRow} />
-          ) : (
-            <p className="hint pad">Kalem seçilmedi.</p>
-          )}
-        </div>
-      </aside>
+          </div>
+        </aside>
+      )}
     </div>
   );
 }
