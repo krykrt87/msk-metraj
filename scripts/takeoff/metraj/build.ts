@@ -10,7 +10,7 @@ import { model3d } from './model3d';
 import { buildUnderlay } from './underlay';
 import { structure3d } from './structure';
 import { setRooms } from './rooms-index';
-import { bbox } from '../lib/geom';
+import { bbox, offsetOut } from '../lib/geom';
 import type { CalcRow } from '../lib/decompose';
 import type { Takeoff, TakeoffItem } from './model';
 import { writeReport } from './report';
@@ -48,6 +48,8 @@ async function main() {
   gf.rows.filter((r) => r.floor === 'Zemin Kat' && !carpet.includes(r)).forEach((r) => (r.flooring = 'ID projesine göre'));
   // 3B: döşeme plağı ve mahaller (asma kat çizimde +465,3 m doğuya kaydırılmış → geri; döşeme +3,80)
   model3d.add({ layer: 'döşeme', kind: 'prism', items: ['A.3', 'A.4'], lines: { 'A.3': 'Kat genel sınırı alanı', 'A.4': 'Kat genel sınırı çevresi' }, label: 'Zemin kat döşemesi (kat genel sınırı)', loops: [gf.plate.pts], z0: -0.3, z1: 0 });
+  // Drenaj levhası: temel perdesi dış yüzünde, XPS (60) + levha (25) dışarıda; ±0,00 → temel üstü (−0,90). Plak kenarıyla çakışmasın diye ötelendi.
+  model3d.add({ layer: 'döşeme', kind: 'ribbon', items: ['F.9'], lines: { 'F.9': 'Drenaj levhası yüksekliği' }, label: 'Drenaj levhası – temel perdesi dış yüzü (±0,00 → −0,90)', path: offsetOut(gf.plate.pts, 85), closed: true, z0: -0.9, z1: 0 });
   for (const r of gf.rows) {
     const sh = gf.shapes.get(r.id);
     if (!sh) continue;

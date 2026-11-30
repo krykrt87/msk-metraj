@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { apply, area, clipConvex, expandBulges, length, mul, regionArea, rotate, sampleArc, sampleSpline, scale, translate } from './geom';
+import { apply, area, clipConvex, offsetOut, expandBulges, length, mul, regionArea, rotate, sampleArc, sampleSpline, scale, translate } from './geom';
 
 describe('clipConvex', () => {
   it('dikdörtgen duvar: kapı kutusu ortadan alınınca iki yan parça + lento alanı toplamı korunur', () => {
@@ -51,5 +51,13 @@ describe('geom', () => {
   it('1. derece spline kontrol noktalarından geçer', () => {
     const pts = sampleSpline([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }], [0, 0, 1, 2, 2], 1);
     expect(length(pts)).toBeCloseTo(20, 6);
+  });
+});
+
+describe('offsetOut', () => {
+  it('kare iki yönde de dışa açılır', () => {
+    const sq = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }];
+    expect(offsetOut(sq, 1)).toEqual([{ x: -1, y: -1 }, { x: 11, y: -1 }, { x: 11, y: 11 }, { x: -1, y: 11 }]);
+    expect(area(offsetOut([...sq].reverse(), 1))).toBeCloseTo(144);
   });
 });

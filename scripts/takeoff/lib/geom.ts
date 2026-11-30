@@ -136,6 +136,22 @@ export function signedArea(pts: P[]): number {
 }
 export const area = (pts: P[]) => Math.abs(signedArea(pts));
 
+/** Kapalı çokgeni d kadar dışa öteler (köşelerde gönye birleşim). */
+export function offsetOut(pts: P[], d: number): P[] {
+  const s = signedArea(pts) > 0 ? 1 : -1;
+  const n = pts.length;
+  const nrm = (a: P, b: P): P => {
+    const l = Math.hypot(b.x - a.x, b.y - a.y) || 1; // yinelenen nokta: sıfır normal
+    return { x: (s * (b.y - a.y)) / l, y: (-s * (b.x - a.x)) / l };
+  };
+  return pts.map((p, i) => {
+    const a = nrm(pts[(i - 1 + n) % n], p);
+    const b = nrm(p, pts[(i + 1) % n]);
+    const k = 1 + a.x * b.x + a.y * b.y; // 1 + cos(kenarlar arası açı)
+    return k < 0.1 ? { x: p.x + d * a.x, y: p.y + d * a.y } : { x: p.x + (d * (a.x + b.x)) / k, y: p.y + (d * (a.y + b.y)) / k };
+  });
+}
+
 export function pointInPolygon(p: P, poly: P[]): boolean {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
