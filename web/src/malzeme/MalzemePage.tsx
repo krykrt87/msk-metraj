@@ -2,13 +2,14 @@ import { Fragment, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { can } from '@shared/access';
 import { formatTr } from '@shared/number';
-import type { Item, UserProfile } from '@shared/types';
+import { CURRENCIES, type Item, type UserProfile } from '@shared/types';
 import { api } from '../data/api';
 import { useDiscipline, useItems, useRooms } from '../data/hooks';
 import { itemRooms } from '../mahal/roomItems';
 import { filterItems, isUnmeasurable } from '../metraj/filter';
 import { Specs } from '../metraj/Specs';
 import { StatusIcon } from '../metraj/StatusIcon';
+import { PriceForm } from './PriceForm';
 
 type Show = 'hepsi' | 'eksik' | 'tam' | 'kesin_degil';
 type Sort = 'desc' | 'asc' | null;
@@ -16,10 +17,12 @@ const NEXT_SORT: Record<string, Sort> = { null: 'desc', desc: 'asc', asc: null }
 
 /** Malzeme = özellik listesi tanımlı metraj kalemi (alan/uzunluk gibi yardımcı ölçüler hariç). */
 export const isMaterial = (i: Item) => !i.cancelled && (i.specs?.length ?? 0) > 0;
-// shortcut: teras kalemleri poz ile seçilir (B.3 teras çatı ve dizilim katmanları, B.8 teras parapetleri); yeni teras kalemi gelirse buraya eklenmeli
-const TERRACE = /^B\.(3|8)(\.|$)/;
+// shortcut: teras kalemleri poz ile seçilir (B.3 teras çatı ve dizilim katmanları, B.8 teras parapetleri, B.11 çatı süzgeçleri); yeni teras kalemi gelirse buraya eklenmeli
+const TERRACE = /^B\.(3|8|11)(\.|$)/;
 /** Malzeme adı; teras kalemlerinde adında "teras" geçmiyorsa sonuna "(Teras)" eklenir. */
 export const materialName = (i: Pick<Item, 'poz' | 'name'>) => (TERRACE.test(i.poz) && !/teras/i.test(i.name) ? `${i.name} (Teras)` : i.name);
+/** Tutar = miktar × birim fiyat; fiyat ya da miktar yoksa null. */
+export const totalOf = (i: Item) => (i.price && i.value !== null ? i.price.amount * i.value : null);
 const missingOf = (i: Item) => (i.specs ?? []).filter((s) => !s.value).length;
 
 export function MalzemePage({ profile }: { profile: UserProfile }) {
@@ -50,6 +53,8 @@ export function MalzemePage({ profile }: { profile: UserProfile }) {
   const finalized = materials.filter((i) => i.status === 'kesinlesti').length;
   const complete = materials.filter((i) => missingOf(i) === 0).length;
   const missingTotal = materials.reduce((n, i) => n + missingOf(i), 0);
+  const priced = materials.filter((i) => i.price).length;
+  const sums = CURRENCIES.map((c) => ({ c, v: shown.reduce((s, i) => s + (i.price?.currency === c ? (totalOf(i) ?? 0) : 0), 0) })).filter((x) => x.v > 0);
   const groups = (disc.data?.groups ?? []).filter((g) => materials.some((i) => i.group === g.key));
 
   // Ekranda görünen liste (süzgeç + sıralama) indirilir; workbook dinamik: exceljs ve döngüsel içe aktarma ilk tıklamaya kalır
@@ -94,6 +99,16 @@ export function MalzemePage({ profile }: { profile: UserProfile }) {
             <dt>Tanımlanacak özellik</dt>
             <dd>{missingTotal}</dd>
           </div>
+          <div>
+            <dt>Fiyatı girilen</dt>
+            <dd>
+              {priced} / {materials.length}
+            </dd>
+          </div>
+          <div>
+            <dt>Toplam tutar (görünen)</dt>
+            <dd>{sums.length ? sums.map((x) => `${formatTr(x.v)} ${x.c}`).join(' + ') : '—'}</dd>
+          </div>
         </dl>
       </header>
       <div className="malzeme-filters">
@@ -135,6 +150,8 @@ export function MalzemePage({ profile }: { profile: UserProfile }) {
                 Miktar {sort === 'desc' ? '▼' : sort === 'asc' ? '▲' : '↕'}
               </button>
             </th>
+            <th className="num">Birim fiyat</th>
+            <th className="num">Tutar</th>
             <th>Mahal</th>
             <th>Metraj</th>
             <th>Özellikler</th>
@@ -161,6 +178,8 @@ export function MalzemePage({ profile }: { profile: UserProfile }) {
                   </td>
                   <td className="col-code">{i.code ?? '—'}</td>
                   <td className="num">{isUnmeasurable(i) ? <span className="qty-none-sm">ölçülemedi</span> : `${formatTr(i.value, i.unit)} ${i.unit}`}</td>
+                  <td className="num">{i.price ? `${formatTr(i.price.amount)} ${i.price.currency}` : '—'}</td>
+                  <td className="num">{totalOf(i) === null ? '—' : `${formatTr(totalOf(i))} ${i.price!.currency}`}</td>
                   <td className="col-rooms" title={where.join(', ')}>
                     {where.length > 4 ? `${where.slice(0, 4).join(', ')} +${where.length - 4}` : where.join(', ') || '—'}
                   </td>
@@ -181,7 +200,8 @@ export function MalzemePage({ profile }: { profile: UserProfile }) {
                 </tr>
                 {isOpen && (
                   <tr className="mrow-detail">
-                    <td colSpan={7}>
+                    <td colSpan={9}>
+                      <PriceForm key={`fiyat-${i.id}`} item={i} submit={api.setItemPrice} />
                       <Specs key={i.id} item={i} editable={can(profile, 'edit') && i.status !== 'kesinlesti'} submit={api.updateItemInfo} />
                       <Link className="mrow-link" to={`/?kalem=${encodeURIComponent(i.id)}`}>
                         Metrajda aç →

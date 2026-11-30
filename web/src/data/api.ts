@@ -1,7 +1,7 @@
 // Callable fonksiyon istemcisi. Hata mesajı kullanıcıya gösterilecek Türkçe metindir.
 import { httpsCallable } from 'firebase/functions';
 import { DISCIPLINE, PROJECT_ID } from '@shared/constants';
-import type { Confidence, FacadeColumn, Spec } from '@shared/types';
+import type { Confidence, FacadeColumn, Price, Spec } from '@shared/types';
 import { functions } from '../firebase';
 import { LOCAL, LOCAL_READONLY } from '../local';
 
@@ -49,6 +49,7 @@ export const api = {
   cancelItem: call<Id & { reason: string }>('cancelItem'),
   restoreItem: call<Id & { reason: string }>('restoreItem'),
   updateItemInfo: call<Id & { name?: string; code?: string | null; unit?: string; method?: string; confidence?: Confidence; drawings?: string[]; specs?: Spec[]; reason?: string }>('updateItemInfo'),
+  setItemPrice: call<Id & { price: Price | null; reason?: string }>('setItemPrice'),
   updateRoom: call<{ roomId: string; area?: number; floor?: string; ceilingLower?: string | null; ceilingUpper?: string | null; ch?: string | null; flooring?: string | null; note?: string | null; reason: string }>('updateRoom'),
   updateFacadeCell: call<{ rowId: string; column: FacadeColumn; value: number; reason: string }>('updateFacadeCell'),
   setMaterialFormula: call<{ materialId: string; formula: string | null; reason: string }>('setMaterialFormula'),

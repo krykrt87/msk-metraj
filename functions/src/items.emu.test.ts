@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { loadCaller } from './context';
-import { correctItem, setItemFormula } from './items';
+import { correctItem, setItemFormula, setItemPrice } from './items';
 import { BASE, D, historyOf, itemOf, P, seedBasic, testDb } from './test/seed';
 
 const db = testDb();
@@ -105,5 +105,16 @@ describe('setItemFormula', () => {
       code: 'failed-precondition', message: 'Bilinmeyen kalem: X.9',
     });
     await expect(setItemFormula(db, c, { ...base, itemId: 'B.2.1', formula: 'B.2 +', reason: 'x' })).rejects.toMatchObject({ code: 'invalid-argument' });
+  });
+});
+
+describe('setItemPrice', () => {
+  it('satın alma fiyat girer, miktar değişmez, geçmişe yazar; silinebilir', async () => {
+    const before = (await itemOf(db, 'B.1')).value;
+    await setItemPrice(db, await caller('satin'), { ...base, itemId: 'B.1', price: { amount: 1250.5, currency: 'EUR' } });
+    expect(await itemOf(db, 'B.1')).toMatchObject({ price: { amount: 1250.5, currency: 'EUR' }, value: before });
+    expect(await historyOf(db)).toContainEqual(expect.objectContaining({ target: { type: 'item', id: 'B.1' }, action: 'price', field: 'price' }));
+    await setItemPrice(db, await caller('satin'), { ...base, itemId: 'B.1', price: null });
+    expect((await itemOf(db, 'B.1')).price).toBeNull();
   });
 });

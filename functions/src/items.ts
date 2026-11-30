@@ -1,7 +1,7 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { FormulaError, formulaDeps, parseFormula, POZ_PATTERN } from '../../shared/formula/parse';
-import type { Confidence, Spec } from '../../shared/types';
+import type { Confidence, Price, Spec } from '../../shared/types';
 import { commitChange } from './commit';
 import { assertEditable, itemIn, requireReason, requireRole, type Caller } from './context';
 
@@ -197,6 +197,18 @@ export async function updateItemInfo(
           it.specsManual = true;
         }
       }
+    },
+  );
+}
+
+/** Birim fiyat: projeyi gören her rol girer; metraj değerini etkilemez, kesinleşmiş kalemde de girilebilir. */
+export async function setItemPrice(db: Firestore, caller: Caller, input: Scope & { itemId: string; price: Price | null; reason?: string }): Result {
+  requireRole(caller, ['admin', 'kontrolcu', 'satinalma']);
+  return commitChange(
+    db, caller, input.projectId, input.discipline,
+    { action: 'price', target: { type: 'item', id: input.itemId }, reason: input.reason?.trim() || null },
+    (s) => {
+      itemIn(s, input.itemId).price = input.price ? { amount: input.price.amount, currency: input.price.currency } : null;
     },
   );
 }

@@ -3,7 +3,7 @@ import type ExcelJS from 'exceljs';
 import { partRule, partTitle, unitOf } from '@shared/calc';
 import { FINDING_STATUS_LABEL, STATUS_LABEL, type Finding, type Item, type Room } from '@shared/types';
 import { toDate } from '../data/types';
-import { isMaterial, materialName } from '../malzeme/MalzemePage';
+import { isMaterial, materialName, totalOf } from '../malzeme/MalzemePage';
 import { itemRooms } from '../mahal/roomItems';
 
 const NUM = '#,##0.00';
@@ -122,8 +122,8 @@ export const SHEETS = [
     write: (wb: ExcelJS.Workbook, d: Data) => {
       const mats = live(d).filter(isMaterial);
       const where = itemRooms(mats, d.rooms);
-      return sheet(wb, 'Malzeme Listesi', [...HEAD, { header: 'Özellikler', key: 'specs', width: 60 }, { header: 'Mahal', key: 'rooms', width: 30 }, UPDATED],
-        mats.map((i) => ({ ...base(i), name: materialName(i), specs: (i.specs ?? []).map((s) => `${s.label}: ${s.value ?? 'TANIMLANMALI'}`).join('\n'), rooms: (where.get(i.id) ?? []).join(', ') })));
+      return sheet(wb, 'Malzeme Listesi', [...HEAD, { header: 'Birim fiyat', key: 'price', width: 13, num: true }, { header: 'Para birimi', key: 'currency', width: 8 }, { header: 'Tutar', key: 'total', width: 15, num: true }, { header: 'Özellikler', key: 'specs', width: 60 }, { header: 'Mahal', key: 'rooms', width: 30 }, UPDATED],
+        mats.map((i) => ({ ...base(i), name: materialName(i), price: i.price?.amount ?? null, currency: i.price?.currency ?? '', total: totalOf(i), specs: (i.specs ?? []).map((s) => `${s.label}: ${s.value ?? 'TANIMLANMALI'}`).join('\n'), rooms: (where.get(i.id) ?? []).join(', ') })));
     },
   },
   {

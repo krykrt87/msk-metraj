@@ -1643,3 +1643,21 @@ a.chip:hover {
     max-width: 0; /* geniş özellik tablosu satırı değil kendini kaydırsın */
   }
 }
+
+/* --- Malzeme fiyatı (malzeme listesi detay satırı) */
+.price-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.price-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.price-form .form-error {
+  flex-basis: 100%;
+  margin: 0;
+}

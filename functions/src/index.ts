@@ -32,6 +32,7 @@ export const createItem = callable(s.createItemSchema, items.createItem);
 export const cancelItem = callable(s.cancelItemSchema, items.cancelItem);
 export const restoreItem = callable(s.restoreItemSchema, items.restoreItem);
 export const updateItemInfo = callable(s.updateItemInfoSchema, items.updateItemInfo);
+export const setItemPrice = callable(s.setItemPriceSchema, items.setItemPrice);
 export const updateRoom = callable(s.updateRoomSchema, sources.updateRoom);
 export const updateFacadeCell = callable(s.updateFacadeCellSchema, sources.updateFacadeCell);
 export const setMaterialFormula = callable(s.setMaterialFormulaSchema, sources.setMaterialFormula);

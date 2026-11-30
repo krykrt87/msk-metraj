@@ -54,6 +54,15 @@ export interface Item {
   specs?: Spec[];
   /** Özellikler uygulamada elle düzenlendi; DWG aktarımı bunları korur. */
   specsManual?: boolean;
+  /** Birim fiyat (malzeme listesinden girilir); DWG aktarımı korur. */
+  price?: Price | null;
+}
+
+export type Currency = 'TL' | 'USD' | 'EUR';
+export const CURRENCIES: Currency[] = ['TL', 'USD', 'EUR'];
+export interface Price {
+  amount: number;
+  currency: Currency;
 }
 
 export interface Spec {
@@ -169,6 +178,7 @@ export type HistoryAction =
   | 'cancel'
   | 'restore'
   | 'info'
+  | 'price'
   | 'cascade'
   | 'room'
   | 'facade'
@@ -235,6 +245,7 @@ export const ACTION_LABEL: Record<HistoryAction, string> = {
   cancel: 'İptal',
   restore: 'İptal geri alındı',
   info: 'Bilgi değişikliği',
+  price: 'Fiyat değişikliği',
   cascade: 'Bağlı değişiklik',
   room: 'Mahal değişikliği',
   facade: 'Cephe değişikliği',

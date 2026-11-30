@@ -86,11 +86,16 @@ export function takeoffToImport(t: Takeoff): ImportData {
 }
 
 /** Uygulamada elle düzenlenmiş özellikleri yeni kalemlere taşır; kalemi kalkan varsa veri silinmeden durur. */
-export function keepManualSpecs(items: Item[], prev: Item[]): string[] {
+/** Elle girilen özellik (specsManual) ve fiyat yeni metraja taşınır. */
+export function keepManual(items: Item[], prev: Item[]): string[] {
   const byId = new Map(items.map((i) => [i.id, i]));
   const orphans = prev.filter((p) => !byId.has(p.id)).map((p) => p.id);
-  if (orphans.length) throw new Error(`Elle girilmiş malzeme özelliği olan kalemler yeni metrajda yok: ${orphans.join(', ')}. Özellikleri başka kaleme taşıyın ya da kaydedin.`);
-  for (const p of prev) Object.assign(byId.get(p.id)!, { specs: p.specs ?? [], specsManual: true });
+  if (orphans.length) throw new Error(`Elle girilmiş malzeme özelliği ya da fiyatı olan kalemler yeni metrajda yok: ${orphans.join(', ')}. Bunları başka kaleme taşıyın ya da kaydedin.`);
+  for (const p of prev) {
+    const it = byId.get(p.id)!;
+    if (p.specsManual) Object.assign(it, { specs: p.specs ?? [], specsManual: true });
+    if (p.price) it.price = p.price;
+  }
   return prev.map((p) => p.id);
 }
 
@@ -110,9 +115,11 @@ async function main(argv: string[]) {
   console.log(`${data.items.length} kalem, ${data.rooms.length} mahal, ${data.findings.length} kontrol notu`);
   if (argv.includes('--dry-run')) return;
   const { db, bucket } = initAdmin(argv);
-  const prev = await db.collection(`projects/${PROJECT_ID}/disciplines/${DISCIPLINE}/items`).where('specsManual', '==', true).get();
-  const kept = keepManualSpecs(data.items, prev.docs.map((d) => d.data() as Item));
-  if (kept.length) console.log(`Elle girilen malzeme özellikleri korundu: ${kept.join(', ')}`);
+  const coll = db.collection(`projects/${PROJECT_ID}/disciplines/${DISCIPLINE}/items`);
+  const [specsQ, priceQ] = await Promise.all([coll.where('specsManual', '==', true).get(), coll.where('price', '!=', null).get()]);
+  const prev = new Map([...specsQ.docs, ...priceQ.docs].map((d) => [d.id, d.data() as Item]));
+  const kept = keepManual(data.items, [...prev.values()]);
+  if (kept.length) console.log(`Elle girilen malzeme özellikleri / fiyatları korundu: ${kept.join(', ')}`);
   await writeImport(db, data, { reset: true, source: `DWG metrajı ${t.generatedAt.slice(0, 10)}` });
   console.log(`${argv.includes('--prod') ? 'Canlıya' : 'Emülatöre'} yazıldı (eski veri silindi).`);
   // 3B model (metraj motorunun geometrisinden) → Storage

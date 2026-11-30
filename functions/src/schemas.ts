@@ -48,6 +48,11 @@ export const updateItemInfoSchema = scope.extend({
     .optional(),
   reason: text.optional(),
 });
+export const setItemPriceSchema = scope.extend({
+  itemId,
+  price: z.object({ amount: z.number().finite().nonnegative(), currency: z.enum(['TL', 'USD', 'EUR']) }).nullable(),
+  reason: text.optional(),
+});
 const optText = z.string().max(500).nullable().optional();
 export const updateRoomSchema = scope.extend({
   roomId: z.string().min(1),

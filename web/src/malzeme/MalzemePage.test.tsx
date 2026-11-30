@@ -13,7 +13,7 @@ const item = (id: string, v: Partial<Item>): Item =>
 const items = [
   item('A.1', { name: 'Zemin kat net alan' }), // özellik yok: malzeme değil
   item('C.10', { name: 'Doğal taş kaplama', status: 'kesinlesti', specs: [{ label: 'Kalınlık', value: '30 mm' }, { label: 'Renk / ocak', value: null }] }),
-  item('D.1', { name: 'Alçı tavan', specs: [{ label: 'Levha tipi', value: 'GKB 12,5' }] }),
+  item('D.1', { name: 'Alçı tavan', price: { amount: 1250.5, currency: 'EUR' }, specs: [{ label: 'Levha tipi', value: 'GKB 12,5' }] }),
   item('B.3.1', { name: 'Çakıl', specs: [{ label: 'Tane', value: '16/32' }, { label: 'Renk', value: 'gri' }] }),
   item('X.9', { name: 'İptal malzeme', cancelled: true, specs: [{ label: 'Tip', value: null }] }),
 ];
@@ -52,6 +52,13 @@ describe('MalzemePage', () => {
     fireEvent.change(screen.getByLabelText('Ara'), { target: { value: 'teras' } });
     expect(screen.getByText('Çakıl (Teras)')).toBeInTheDocument();
     expect(screen.queryByText('Alçı tavan')).toBeNull();
+  });
+
+  it('birim fiyat, tutar ve görünen toplam', () => {
+    renderPage();
+    expect(screen.getByText('1.250,50 EUR')).toBeInTheDocument();
+    expect(screen.getAllByText('12.505,00 EUR')).toHaveLength(2); // satır tutarı + başlıktaki toplam
+    expect(screen.getByText('Fiyatı girilen').nextSibling).toHaveTextContent('1 / 3');
   });
 
   it('süzgeç: özelliği eksik olanlar', () => {

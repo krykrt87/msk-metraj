@@ -12,7 +12,7 @@ const data = {
     item('A.1', {
       breakdown: [{ label: 'Zemin', value: 10, unit: 'm²', calc: [{ kind: 'dikdörtgen', label: 'en × boy', adet: 1, en: 2, boy: 5, sign: 1, value: 10 }] }],
     }),
-    item('C.1', { specs: [{ label: 'Renk', value: null }] }),
+    item('C.1', { value: 4, price: { amount: 2.5, currency: 'EUR' }, specs: [{ label: 'Renk', value: null }] }),
     item('X.1', { cancelled: true, specs: [] }),
   ],
   rooms: [{ id: 'GF-01', code: 'GF-01', name: 'RÜZGARLIK', floor: 'Zemin Kat', area: 41.04 } as Room],
@@ -37,7 +37,8 @@ describe('buildWorkbook', () => {
     expect(det.getCell('E3').value).toBe(2); // parça satırı: en
     expect(det.getCell('C4').value).toBe('TOPLAM');
     expect(det.rowCount).toBe(4); // dökümü olmayan C.1 yazılmaz
-    expect(back.getWorksheet('Malzeme Listesi')!.getCell('G2').value).toBe('Renk: TANIMLANMALI');
+    expect(back.getWorksheet('Malzeme Listesi')!.getCell('J2').value).toBe('Renk: TANIMLANMALI');
+    expect(['G2', 'H2', 'I2'].map((c) => back.getWorksheet('Malzeme Listesi')!.getCell(c).value)).toEqual([2.5, 'EUR', 10]);
     expect(back.getWorksheet('Mahal Listesi')!.getCell('D2').value).toBe(41.04);
     expect(back.getWorksheet('Proje Kontrol')!.getCell('F2').value).toBe('Mimara iletildi');
   });
