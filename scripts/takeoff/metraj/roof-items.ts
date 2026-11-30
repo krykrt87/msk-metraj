@@ -632,12 +632,55 @@ Ayrıca 4 adet "kare_kesitli_gider" çizim dışında, (412–465; 0) civarında
   for (const e of canopyEdge)
     for (const [poz, what, z0, z1, hs] of eaveBands)
       model3d.add({ layer: 'cephe', kind: 'ribbon', items: [poz, 'B.7'], lines: { [poz]: `B.7 Saçak serbest kenar uzunluğu × ${hs} m`, 'B.7': e.label }, label: `${what} (${poz}) – ${e.label} (${kz(z0)} → ${kz(z1)})`, path: e.pts, z0, z1 });
+  // C.18: kabuk + parapet dış yüzlerinin 3B'den gerçek alanı; yüz, dış normali 1,5 m içinde başka salona çarpıyorsa derze bakar
+  type F3 = (P & { z: number })[];
+  const faceArea = (f: F3) => {
+    let [nx, ny, nz] = [0, 0, 0];
+    f.forEach((a, i) => {
+      const b = f[(i + 1) % f.length];
+      const [ax, ay, bx, by] = [M(a.x), M(a.y), M(b.x), M(b.y)];
+      nx += (ay - by) * (a.z + b.z);
+      ny += (a.z - b.z) * (ax + bx);
+      nz += (ax - bx) * (ay + by);
+    });
+    return Math.hypot(nx, ny, nz) / 2;
+  };
+  const split = (h: (typeof hallGeo)[number]['h'], faces: F3[]) => {
+    const c = { x: (h.b.minX + h.b.maxX) / 2, y: (h.b.minY + h.b.maxY) / 2 };
+    let [out, joint] = [0, 0];
+    for (const f of faces) {
+      const [a, b] = [f[0], f.find((p) => Math.hypot(p.x - f[0].x, p.y - f[0].y) > 1)!];
+      const L = Math.hypot(b.x - a.x, b.y - a.y);
+      let n = { x: -(b.y - a.y) / L, y: (b.x - a.x) / L };
+      const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      if ((m.x - c.x) * n.x + (m.y - c.y) * n.y < 0) n = { x: -n.x, y: -n.y };
+      const q = { x: m.x + n.x * 1500, y: m.y + n.y * 1500 };
+      const isJoint = hallGeo.some((g) => g.h !== h && q.x > g.h.b.minX && q.x < g.h.b.maxX && q.y > g.h.b.minY && q.y < g.h.b.maxY);
+      if (isJoint) joint += faceArea(f);
+      else out += faceArea(f);
+    }
+    return { out, joint };
+  };
+  const c18: Line[] = [];
   for (const { h, S, roof, shell, parapet } of hallGeo) {
     const [r1, t0, t1] = [S.roof + S.rise, S.top, S.top + S.rise];
+    const [sl, pl] = [`${h.name} kabuğu (+7,10 → çatı)`, `${h.name} parapeti (dış yüz)`];
+    for (const [label, faces] of [[sl, shell], [pl, parapet]] as const) {
+      const s = split(h, faces);
+      c18.push({ label, value: r2(s.out + s.joint), unit: 'm²', note: `dışa bakan ${fmt(s.out)} m² · salonlar arası 0,80 m derze bakan ${fmt(s.joint)} m²` });
+    }
     model3d.add({ layer: 'çatı', kind: 'mesh', items: ['B.2'], lines: { 'B.2': b2Line(h) }, label: `${h.name} çatısı (parapet içi) ${kz(S.roof)} dere → ${kz(r1)} tepe`, faces: roof, z0: S.roof, z1: r1 });
-    model3d.add({ layer: 'cephe', kind: 'mesh', items: ['B.9'], lines: { 'B.9': h.name }, label: `${h.name} parapeti (dış yüz, üstü ${kz(t0)} → ${kz(t1)})`, faces: parapet, z0: S.roof, z1: t1 });
-    model3d.add({ layer: 'cephe', kind: 'mesh', items: ['C.2', 'C.3'], label: `${h.name} kabuğu (+7,10 → çatı)`, faces: shell, z0: 7.1, z1: r1 });
+    model3d.add({ layer: 'cephe', kind: 'mesh', items: ['B.9', 'C.18'], lines: { 'B.9': h.name, 'C.18': pl }, label: `${h.name} parapeti (dış yüz, üstü ${kz(t0)} → ${kz(t1)})`, faces: parapet, z0: S.roof, z1: t1 });
+    model3d.add({ layer: 'cephe', kind: 'mesh', items: ['C.2', 'C.3', 'C.18'], lines: { 'C.18': sl }, label: `${h.name} kabuğu (+7,10 → çatı)`, faces: shell, z0: 7.1, z1: r1 });
   }
+  items.push({
+    poz: 'C.18', group: 'C', code: null, name: 'Salon kabukları – dış yüz toplamı (3B, kabuk + parapet, derzler dahil)', unit: 'm²', value: sum(c18.map((l) => l.value ?? 0)),
+    method: '3B modeldeki salon kabuklarının (+7,10 → çatı kenarı) ve parapetlerin (çatı kenarı → parapet üstü) bütün dış yüzlerinin gerçek alanı; eğik üst kenarlar dahil. Görünüşlerden ölçülen C.4\'ten farkı: salonlar arasındaki 0,80 m derzlere bakan yüzler (görünüşte görünmez) ve teras parapetinin (+7,60) arkasında kalan alt şerit burada sayılır. Parapetlerin çatı tarafındaki iç yüzü dahil değil.',
+    sources: [{ drawing: '4199-A-DD-01-02-300', where: 'salon parapet dış dikdörtgenleri (SITEPLAN_L / A_Elev_1)' }, { drawing: '4199-A-DD-01-04-100', where: 'salon çatı ve parapet kotları (görünüş)' }, { drawing: '4199-A-DD-01-03-100', where: 'salon çatı kotları (kesit)' }],
+    confidence: 'Orta',
+    lines: c18,
+    notes: ['Derz yüzlerinin kaplanıp kaplanmayacağı ve FM-04 (C.3) tanımı mimarla teyit edilmeli; kaplama metrajı buna göre C.4 ya da C.18\'den alınmalı.'],
+  });
   let uh = 0;
   let us = 0;
   for (const f of uk) {
