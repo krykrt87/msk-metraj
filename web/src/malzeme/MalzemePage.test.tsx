@@ -14,6 +14,7 @@ const items = [
   item('A.1', { name: 'Zemin kat net alan' }), // özellik yok: malzeme değil
   item('C.10', { name: 'Doğal taş kaplama', status: 'kesinlesti', specs: [{ label: 'Kalınlık', value: '30 mm' }, { label: 'Renk / ocak', value: null }] }),
   item('D.1', { name: 'Alçı tavan', specs: [{ label: 'Levha tipi', value: 'GKB 12,5' }] }),
+  item('B.3.1', { name: 'Çakıl', specs: [{ label: 'Tane', value: '16/32' }, { label: 'Renk', value: 'gri' }] }),
   item('X.9', { name: 'İptal malzeme', cancelled: true, specs: [{ label: 'Tip', value: null }] }),
 ];
 const live = <T,>(data: T) => ({ data, loading: false, error: null });
@@ -44,6 +45,13 @@ describe('MalzemePage', () => {
     expect(screen.getByText('1 eksik / 2')).toBeInTheDocument();
     expect(screen.getByText('Tam (1)')).toBeInTheDocument();
     expect(screen.getByText('Tanımlanacak özellik').nextSibling).toHaveTextContent('1');
+  });
+
+  it('arama "(Teras)" ekini de bulur', () => {
+    renderPage();
+    fireEvent.change(screen.getByLabelText('Ara'), { target: { value: 'teras' } });
+    expect(screen.getByText('Çakıl (Teras)')).toBeInTheDocument();
+    expect(screen.queryByText('Alçı tavan')).toBeNull();
   });
 
   it('süzgeç: özelliği eksik olanlar', () => {

@@ -37,7 +37,9 @@ export function MalzemePage({ profile }: { profile: UserProfile }) {
   const materials = useMemo(() => items.data.filter(isMaterial), [items.data]);
   const roomsOf = useMemo(() => itemRooms(materials, rooms.data), [materials, rooms.data]);
   const shown = useMemo(() => {
-    const list = filterItems(materials, { text, group: group || undefined }).filter((i) =>
+    // arama ekranda görünen adda yapılır ("(Teras)" eki dahil)
+    const hits = new Set(filterItems(materials.map((i) => ({ ...i, name: materialName(i) })), { text, group: group || undefined }).map((i) => i.id));
+    const list = materials.filter((i) => hits.has(i.id)).filter((i) =>
       show === 'eksik' ? missingOf(i) > 0 : show === 'tam' ? missingOf(i) === 0 : show === 'kesin_degil' ? i.status !== 'kesinlesti' : true,
     );
     if (!sort) return list;
